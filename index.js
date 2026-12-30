@@ -29,6 +29,30 @@ const upload = multer({
   },
 });
 
+const handleImageUpload = (req, res, next) => {
+  upload.single("image")(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      if (error.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({
+          message: "Image must be smaller than 5 MB",
+        });
+      }
+
+      return res.status(400).json({
+        message: "Invalid image upload",
+      });
+    }
+
+    if (error) {
+      return res.status(400).json({
+        message: error.message || "Invalid image upload",
+      });
+    }
+
+    next();
+  });
+};
+
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const app = express();
 const port = process.env.PORT || 5000;
@@ -571,7 +595,7 @@ app.patch("/api/users/profile", verifyToken, async (req, res) => {
 app.post(
   "/api/upload-image",
   verifyToken,
-  upload.single("image"),
+  handleImageUpload,
   async (req, res) => {
     try {
       if (!req.file) {
@@ -580,8 +604,18 @@ app.post(
         });
       }
 
-      const formData = new URLSearchParams();
-      formData.append("image", req.file.buffer.toString("base64"));
+      if (!process.env.IMGBB_API_KEY) {
+        return res.status(503).json({
+          message: "Image upload is not configured",
+        });
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "image",
+        new Blob([req.file.buffer], { type: req.file.mimetype }),
+        req.file.originalname
+      );
 
       const response = await fetch(
         `https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`,
@@ -591,11 +625,11 @@ app.post(
         }
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || !result?.success) {
         return res.status(500).json({
-          message: "Image upload failed",
+          message: result?.error?.message || "Image upload failed",
         });
       }
 
