@@ -937,6 +937,68 @@ app.get(
         );
       }
 
+      const unpaidBookings = await collections.bookings
+        .find({
+          customerEmail: req.user.email,
+          status: "completed",
+          paymentStatus: "unpaid",
+          checkoutSessionId: { $exists: true, $ne: "" },
+        })
+        .toArray();
+
+      for (const booking of unpaidBookings) {
+        try {
+          const stripeSession = await stripe.checkout.sessions.retrieve(
+            booking.checkoutSessionId
+          );
+
+          const expectedAmount = Math.round(Number(booking.finalAmount) * 100);
+
+          if (
+            stripeSession.payment_status !== "paid" ||
+            stripeSession.metadata?.bookingId !== booking._id.toString() ||
+            stripeSession.amount_total !== expectedAmount ||
+            stripeSession.currency !== "usd" ||
+            stripeSession.customer_email !== booking.customerEmail
+          ) {
+            continue;
+          }
+
+          const existingPayment = await collections.payments.findOne({
+            stripeSessionId: stripeSession.id,
+          });
+
+          if (!existingPayment) {
+            await collections.payments.insertOne({
+              bookingId: booking._id.toString(),
+              serviceTitle: booking.serviceTitle,
+              customerName: booking.customerName,
+              customerEmail: booking.customerEmail,
+              technicianName: booking.technicianName,
+              technicianEmail: booking.technicianEmail,
+              amount: stripeSession.amount_total / 100,
+              currency: "usd",
+              transactionId: stripeSession.payment_intent,
+              stripeSessionId: stripeSession.id,
+              paymentStatus: "paid",
+              paidAt: new Date(),
+            });
+          }
+
+          await collections.bookings.updateOne(
+            { _id: booking._id, paymentStatus: "unpaid" },
+            {
+              $set: {
+                paymentStatus: "paid",
+                paidAt: new Date(),
+              },
+            }
+          );
+        } catch (syncError) {
+          console.error("Legacy payment sync error:", syncError);
+        }
+      }
+
       const bookings = await collections.bookings
         .find({ customerEmail: req.user.email })
         .sort({ createdAt: -1 })
