@@ -908,6 +908,35 @@ app.get(
   verifyCustomer,
   async (req, res) => {
     try {
+      const paidPayments = await collections.payments
+        .find({
+          customerEmail: req.user.email,
+          paymentStatus: "paid",
+        })
+        .project({ bookingId: 1 })
+        .toArray();
+
+      const paidBookingIds = paidPayments
+        .map((payment) => payment.bookingId)
+        .filter((bookingId) => ObjectId.isValid(bookingId))
+        .map((bookingId) => new ObjectId(bookingId));
+
+      if (paidBookingIds.length > 0) {
+        await collections.bookings.updateMany(
+          {
+            _id: { $in: paidBookingIds },
+            customerEmail: req.user.email,
+            paymentStatus: "unpaid",
+          },
+          {
+            $set: {
+              paymentStatus: "paid",
+              paidAt: new Date(),
+            },
+          }
+        );
+      }
+
       const bookings = await collections.bookings
         .find({ customerEmail: req.user.email })
         .sort({ createdAt: -1 })
