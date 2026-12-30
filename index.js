@@ -731,7 +731,12 @@ app.get("/api/services", async (req, res) => {
 
     if (search) {
       const regex = new RegExp(escapeRegex(search), "i");
-      query.$or = [{ title: regex }, { category: regex }];
+      query.$or = [
+        { title: regex },
+        { category: regex },
+        { description: regex },
+        { serviceArea: regex },
+      ];
     }
 
     if (category) query.category = category;
@@ -1452,11 +1457,6 @@ app.patch("/api/admin/users/:id/role", verifyToken, verifyAdmin, async (req, res
 
     const { id } = req.params;
     const { role } = req.body;
-    if (id === req.user.id && role !== "admin") {
-      return res.status(403).json({
-        message: "You cannot remove your own admin role",
-      });
-    }
 
     const allowedRoles = ["customer", "technician", "admin"];
 
@@ -1472,6 +1472,22 @@ app.patch("/api/admin/users/:id/role", verifyToken, verifyAdmin, async (req, res
       });
     }
 
+    const targetUser = await collections.authUsers.findOne({
+      _id: new ObjectId(id),
+    });
+
+    if (!targetUser) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    if (targetUser._id.toString() === req.user.id && role !== "admin") {
+      return res.status(403).json({
+        message: "You cannot remove your own admin role",
+      });
+    }
+
     const result = await collections.authUsers.updateOne(
       { _id: new ObjectId(id) },
       {
@@ -1481,12 +1497,6 @@ app.patch("/api/admin/users/:id/role", verifyToken, verifyAdmin, async (req, res
         },
       }
     );
-
-    if (result.matchedCount === 0) {
-      return res.status(404).json({
-        message: "User not found",
-      });
-    }
 
     res.json({
       message: "User role updated successfully",

@@ -98,6 +98,14 @@ const seedServices = [
     estimatedDuration: "2 hours",
     image: "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=1000&q=80",
   },
+  {
+    title: "Microwave Oven Repair",
+    category: "Appliance Repair",
+    description: "Microwave oven diagnosis and component repair service.",
+    basePrice: 1400,
+    estimatedDuration: "1.5 hours",
+    image: "https://images.unsplash.com/photo-1585659722983-3a675dabf23d?auto=format&fit=crop&w=1000&q=80",
+  },
 ];
 
 async function runSeed() {

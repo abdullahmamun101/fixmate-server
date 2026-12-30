@@ -69,3 +69,18 @@ services — Technician repair service listings.
 bookings — Customer repair requests and job status.
 
 payments — Verified payment records.
+
+Environment Variables
+
+Configure these variables in the deployment environment (never commit them):
+
+```env
+MONGODB_URI=
+DB_NAME=
+BETTER_AUTH_URL=https://fixmate-client-sepia.vercel.app
+BETTER_AUTH_SECRET=
+CLIENT_URL=https://fixmate-client-sepia.vercel.app
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+IMGBB_API_KEY=
+```
