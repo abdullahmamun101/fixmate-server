@@ -399,8 +399,65 @@ app.post(
         }
 
         if (existingSession.payment_status === "paid") {
-          return res.status(409).json({
-            message: "This booking has already been paid",
+          const expectedAmount = Math.round(Number(booking.finalAmount) * 100);
+
+          if (
+            existingSession.amount_total !== expectedAmount ||
+            existingSession.currency !== "usd" ||
+            existingSession.customer_email !== booking.customerEmail
+          ) {
+            return res.status(400).json({
+              message: "Payment verification failed",
+            });
+          }
+
+          const mongoSession = client.startSession();
+
+          try {
+            await mongoSession.withTransaction(async () => {
+              const existingPayment = await collections.payments.findOne(
+                { stripeSessionId: existingSession.id },
+                { session: mongoSession }
+              );
+
+              if (!existingPayment) {
+                await collections.payments.insertOne(
+                  {
+                    bookingId: bookingObjectId.toString(),
+                    serviceTitle: booking.serviceTitle,
+                    customerName: booking.customerName,
+                    customerEmail: booking.customerEmail,
+                    technicianName: booking.technicianName,
+                    technicianEmail: booking.technicianEmail,
+                    amount: existingSession.amount_total / 100,
+                    currency: "usd",
+                    transactionId: existingSession.payment_intent,
+                    stripeSessionId: existingSession.id,
+                    paymentStatus: "paid",
+                    paidAt: new Date(),
+                  },
+                  { session: mongoSession }
+                );
+              }
+
+              await collections.bookings.updateOne(
+                { _id: bookingObjectId, paymentStatus: "unpaid" },
+                {
+                  $set: {
+                    paymentStatus: "paid",
+                    paidAt: new Date(),
+                  },
+                },
+                { session: mongoSession }
+              );
+            });
+          } finally {
+            await mongoSession.endSession();
+          }
+
+          return res.json({
+            message: "Payment status synchronized",
+            alreadyPaid: true,
           });
         }
       }
